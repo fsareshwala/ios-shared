@@ -1,0 +1,287 @@
+name: iOS Release
+description: Bump or resubmit an iOS app version, tag, create a GitHub Release, wait for Xcode Cloud, and submit to App Review.
+
+inputs:
+  app_bundle_id:
+    description: Bundle identifier of the iOS app in App Store Connect
+    required: true
+  project_file:
+    description: Path to project.xcproj relative to repository root
+    required: true
+  targets:
+    description: Comma-separated list of Xcode target names whose MARKETING_VERSION should be updated
+    required: true
+  tag_prefix:
+    description: Prefix for release Git tags
+    required: false
+    default: ios/v
+  commit_scope:
+    description: Conventional commit scope used for release commits (e.g. 'release' or 'ios')
+    required: false
+    default: release
+  bump:
+    description: SemVer bump type ('patch', 'minor', 'major') or 'resubmit'
+    required: true
+  whats_new:
+    description: What's New text for App Store Connect
+    required: false
+    default: ""
+  custom_version:
+    description: Explicit X.Y.Z version override
+    required: false
+    default: ""
+  dry_run:
+    description: Preview version bump without modifying Git or App Store Connect ('true' or 'false')
+    required: false
+    default: "false"
+  timeout_minutes:
+    description: Minutes to wait for the Xcode Cloud build to finish processing
+    required: false
+    default: "45"
+  github_token:
+    description: GitHub token with contents write permission
+    required: false
+    default: ""
+  asc_issuer_id:
+    description: App Store Connect API Issuer ID
+    required: false
+    default: ""
+  asc_key_id:
+    description: App Store Connect API Key ID
+    required: false
+    default: ""
+  asc_private_key:
+    description: App Store Connect API private key (.p8 contents)
+    required: false
+    default: ""
+
+outputs:
+  old_version:
+    description: Previous MARKETING_VERSION
+    value: ${{ steps.version.outputs.old_version }}
+  new_version:
+    description: Target X.Y.Z version
+    value: ${{ steps.version.outputs.new_version }}
+  tag:
+    description: Git tag created or updated
+    value: ${{ steps.version.outputs.tag }}
+  sha:
+    description: Tagged commit SHA
+    value: ${{ steps.push.outputs.sha }}
+  build_number:
+    description: App Store Connect build number attached to the release
+    value: ${{ steps.asc_submit.outputs.build_number }}
+  submission_state:
+    description: Resulting App Review submission state
+    value: ${{ steps.asc_submit.outputs.submission_state }}
+
+runs:
+  using: composite
+  steps:
+    - name: Ensure release runs from default branch
+      if: github.ref_name != github.event.repository.default_branch
+      shell: bash
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        echo "::error::Releases must be triggered from the ${DEFAULT_BRANCH} branch (got ${GITHUB_REF_NAME})."
+        exit 1
+
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        token: ${{ inputs.github_token || github.token }}
+
+    - name: Compute and apply version bump
+      id: version
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PROJECT_FILE: ${{ inputs.project_file }}
+        TARGETS: ${{ inputs.targets }}
+        BUMP: ${{ inputs.bump }}
+        TAG_PREFIX: ${{ inputs.tag_prefix }}
+        CUSTOM_VERSION: ${{ inputs.custom_version }}
+        DRY_RUN: ${{ inputs.dry_run }}
+      run: |
+        ARGS=(
+          --project-file "${PROJECT_FILE}"
+          --targets "${TARGETS}"
+          --bump "${BUMP}"
+          --tag-prefix "${TAG_PREFIX}"
+          --custom-version "${CUSTOM_VERSION}"
+        )
+        if [ "${DRY_RUN}" = "true" ]; then
+          ARGS+=(--dry-run)
+        fi
+        python3 "${ACTION_PATH}/asc_release.py" bump "${ARGS[@]}"
+
+    - name: Install App Store Connect API dependencies
+      if: inputs.dry_run != 'true'
+      shell: bash
+      run: python3 -m pip install --quiet PyJWT cryptography
+
+    - name: Preflight App Store Connect credentials
+      if: inputs.dry_run != 'true'
+      id: asc_preflight
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        APP_BUNDLE_ID: ${{ inputs.app_bundle_id }}
+        ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
+        ASC_KEY_ID: ${{ inputs.asc_key_id }}
+        ASC_PRIVATE_KEY: ${{ inputs.asc_private_key }}
+        IS_RESUBMIT: ${{ steps.version.outputs.is_resubmit }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+      run: |
+        if [ "${IS_RESUBMIT}" = "true" ]; then
+          python3 "${ACTION_PATH}/asc_release.py" preflight \
+            --bundle-id "${APP_BUNDLE_ID}" \
+            --require-editable-version "${NEW_VERSION}"
+        else
+          python3 "${ACTION_PATH}/asc_release.py" preflight \
+            --bundle-id "${APP_BUNDLE_ID}"
+        fi
+
+    - name: Commit, tag, and push
+      if: inputs.dry_run != 'true'
+      id: push
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token || github.token }}
+        PROJECT_FILE: ${{ inputs.project_file }}
+        COMMIT_SCOPE: ${{ inputs.commit_scope }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        TAG: ${{ steps.version.outputs.tag }}
+        IS_RESUBMIT: ${{ steps.version.outputs.is_resubmit }}
+        VERSION_CHANGED: ${{ steps.version.outputs.version_changed }}
+        TAG_EXISTS: ${{ steps.version.outputs.tag_exists }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+        if [ "${VERSION_CHANGED}" = "true" ]; then
+          git add "${PROJECT_FILE}"
+          if [ "${IS_RESUBMIT}" = "true" ]; then
+            git commit -m "chore(${COMMIT_SCOPE}): resubmit ${TAG}"
+          else
+            git commit -m "chore(${COMMIT_SCOPE}): release ${TAG}"
+          fi
+          git push origin "HEAD:${DEFAULT_BRANCH}"
+        fi
+
+        if [ "${IS_RESUBMIT}" = "true" ]; then
+          # Delete any existing GitHub Release before deleting the remote tag so
+          # GitHub doesn't leave an orphaned draft release behind.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release delete "${TAG}" --yes
+          fi
+
+          if [ "${TAG_EXISTS}" = "true" ]; then
+            # Delete the remote tag before recreating it so GitHub emits a fresh
+            # tag-creation webhook event for Xcode Cloud.
+            git tag -d "${TAG}"
+            git push origin ":refs/tags/${TAG}"
+            sleep 2
+          fi
+        fi
+
+        git tag -a "${TAG}" -m "Release ${TAG}"
+        git push origin "${TAG}"
+
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+    - name: Create GitHub Release
+      if: inputs.dry_run != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token || github.token }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        gh release create "${TAG}" \
+          --title "iOS v${NEW_VERSION}" \
+          --generate-notes
+
+    - name: Create App Store Connect version
+      if: inputs.dry_run != 'true'
+      id: asc_prepare
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
+        ASC_KEY_ID: ${{ inputs.asc_key_id }}
+        ASC_PRIVATE_KEY: ${{ inputs.asc_private_key }}
+        APP_ID: ${{ steps.asc_preflight.outputs.app_id }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        WHATS_NEW: ${{ inputs.whats_new }}
+      run: |
+        python3 "${ACTION_PATH}/asc_release.py" prepare \
+          --app-id "${APP_ID}" \
+          --version "${NEW_VERSION}" \
+          --whats-new "${WHATS_NEW}"
+
+    - name: Wait for Xcode Cloud build and submit for App Review
+      if: inputs.dry_run != 'true'
+      id: asc_submit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
+        ASC_KEY_ID: ${{ inputs.asc_key_id }}
+        ASC_PRIVATE_KEY: ${{ inputs.asc_private_key }}
+        APP_ID: ${{ steps.asc_preflight.outputs.app_id }}
+        VERSION_ID: ${{ steps.asc_prepare.outputs.version_id }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        STARTED_AT: ${{ steps.asc_preflight.outputs.started_at }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+      run: |
+        python3 "${ACTION_PATH}/asc_release.py" submit \
+          --app-id "${APP_ID}" \
+          --version-id "${VERSION_ID}" \
+          --version "${NEW_VERSION}" \
+          --started-at "${STARTED_AT}" \
+          --timeout-minutes "${TIMEOUT_MINUTES}"
+
+    - name: Write job summary
+      shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry_run }}
+        IS_RESUBMIT: ${{ steps.version.outputs.is_resubmit }}
+        OLD_VERSION: ${{ steps.version.outputs.old_version }}
+        NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        TAG: ${{ steps.version.outputs.tag }}
+        SHA: ${{ steps.push.outputs.sha }}
+        BUILD_NUMBER: ${{ steps.asc_submit.outputs.build_number }}
+        SUBMISSION_STATE: ${{ steps.asc_submit.outputs.submission_state }}
+      run: |
+        {
+          if [ "${DRY_RUN}" = "true" ]; then
+            if [ "${IS_RESUBMIT}" = "true" ]; then
+              echo "### Dry Run — Resubmit Preview"
+            else
+              echo "### Dry Run — Release Preview"
+            fi
+          elif [ "${IS_RESUBMIT}" = "true" ]; then
+            echo "### Resubmitted ${TAG}"
+          else
+            echo "### Released ${TAG}"
+          fi
+          echo ""
+          echo "| Field | Value |"
+          echo "|---|---|"
+          echo "| Previous Version | \`${OLD_VERSION}\` |"
+          echo "| New Version | \`${NEW_VERSION}\` |"
+          echo "| Git Tag | \`${TAG}\` |"
+          if [ -n "${SHA}" ]; then
+            echo "| Commit | \`${SHA}\` |"
+          fi
+          if [ -n "${BUILD_NUMBER}" ]; then
+            echo "| App Store Build | \`${NEW_VERSION} (${BUILD_NUMBER})\` |"
+          fi
+          if [ -n "${SUBMISSION_STATE}" ]; then
+            echo "| App Review Status | \`${SUBMISSION_STATE}\` |"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"

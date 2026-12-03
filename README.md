@@ -1,6 +1,6 @@
 # ios-shared
 
-Shared Swift Package libraries used across various iOS apps.
+Shared Swift Package libraries and GitHub Actions automation used across various iOS apps.
 
 ## Libraries
 
@@ -44,3 +44,28 @@ Section("Other Apps from the Developer") {
 2. Add or update its `DeveloperAppInfo` entry in `Sources/OtherApps/DeveloperAppsCatalog.swift`.
 3. Run tests and tag a new SemVer release (e.g., `1.1.0`).
 4. In each consumer Xcode project, run **File → Packages → Update to Latest Package Versions**.
+
+## GitHub Actions
+
+### `ios-release`
+
+Composite action at `.github/actions/ios-release` that bumps (or resubmits) `MARKETING_VERSION` in
+`project.xcproj`, creates or updates the release tag and GitHub
+Release, waits for the Xcode Cloud build to finish processing, attaches it in App Store Connect,
+and submits the version for App Review.
+
+```yaml
+- uses: fsareshwala/ios-shared/.github/actions/ios-release@master
+  with:
+    app_bundle_id: com.example.app
+    project_file: MyApp.xcodeproj/project.xcproj
+    targets: MyApp
+    bump: ${{ inputs.bump }}
+    whats_new: ${{ inputs.whats_new }}
+    custom_version: ${{ inputs.custom_version }}
+    dry_run: ${{ inputs.dry_run }}
+    github_token: ${{ secrets.GITHUB_TOKEN }}
+    asc_issuer_id: ${{ secrets.ASC_ISSUER_ID }}
+    asc_key_id: ${{ secrets.ASC_KEY_ID }}
+    asc_private_key: ${{ secrets.ASC_PRIVATE_KEY }}
+```
