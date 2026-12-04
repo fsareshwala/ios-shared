@@ -12,6 +12,10 @@ let package = Package(
       name: "OtherApps",
       targets: ["OtherApps"]
     ),
+    .library(
+      name: "UICompatibility",
+      targets: ["UICompatibility"]
+    ),
   ],
   targets: [
     .target(
@@ -20,9 +24,16 @@ let package = Package(
         .process("Resources"),
       ]
     ),
+    .target(
+      name: "UICompatibility"
+    ),
     .testTarget(
       name: "OtherAppsTests",
       dependencies: ["OtherApps"]
+    ),
+    .testTarget(
+      name: "UICompatibilityTests",
+      dependencies: ["UICompatibility"]
     ),
   ]
 )

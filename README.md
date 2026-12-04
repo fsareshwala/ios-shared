@@ -38,6 +38,17 @@ Section("Other Apps from the Developer") {
 }
 ```
 
+### `UICompatibility`
+
+Provides single-API SwiftUI, UIKit, and concurrency compatibility wrappers spanning iOS 15 through
+iOS 26+ (including Liquid Glass `.glass` / `.glassProminent` buttons, floating bars, toolbar pills,
+`CompatibleNavigationContainer`, `CompatibleShareLink`, `CompatibleContentUnavailableView`,
+`AnimationCompatibility`, `ToolbarPlacementCompatibility`, `HapticFeedbackController`,
+`ListCellBackgroundCompatibility`, and `TaskSleepCompatibility`).
+
+- **Minimum iOS version:** iOS 15.0+
+- **Zero third-party dependencies:** Built purely on SwiftUI, UIKit, and Foundation.
+
 ## Adding or Updating an App
 
 1. Add the app's `.imageset` to `Sources/OtherApps/Resources/Assets.xcassets/`.
