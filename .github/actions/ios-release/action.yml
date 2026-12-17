@@ -23,7 +23,7 @@ inputs:
     description: SemVer bump type ('patch', 'minor', 'major') or 'resubmit'
     required: true
   whats_new:
-    description: What's New text for App Store Connect
+    description: What's New text for App Store Connect (if empty, preserves existing App Store Connect text or defaults to 'Bug fixes and performance improvements.')
     required: false
     default: ""
   custom_version:

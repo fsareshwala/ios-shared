@@ -352,7 +352,8 @@ class ASCClient:
         print(f"Created App Store version {version_string} (id={version_id})")
         return version_id
 
-    def update_whats_new(self, version_id: str, whats_new: str) -> None:
+    def update_whats_new(self, version_id: str, whats_new: str = "") -> None:
+        explicit_whats_new = whats_new.strip()
         resp = self.request("GET", f"/v1/appStoreVersions/{version_id}/appStoreVersionLocalizations")
         localizations = resp.get("data", [])
         if not localizations:
@@ -361,7 +362,18 @@ class ASCClient:
 
         for loc in localizations:
             loc_id = loc["id"]
-            locale = loc["attributes"].get("locale", "unknown")
+            attrs = loc.get("attributes") or {}
+            locale = attrs.get("locale", "unknown")
+            existing_whats_new = (attrs.get("whatsNew") or "").strip()
+
+            if explicit_whats_new:
+                target_whats_new = explicit_whats_new
+            elif existing_whats_new:
+                print(f"Preserving existing What's New for locale '{locale}'.")
+                continue
+            else:
+                target_whats_new = DEFAULT_WHATS_NEW
+
             try:
                 self.request(
                     "PATCH",
@@ -370,7 +382,7 @@ class ASCClient:
                         "data": {
                             "type": "appStoreVersionLocalizations",
                             "id": loc_id,
-                            "attributes": {"whatsNew": whats_new},
+                            "attributes": {"whatsNew": target_whats_new},
                         }
                     },
                 )
@@ -662,8 +674,7 @@ def main() -> None:
 
     elif args.command == "prepare":
         version_id = client.ensure_version(args.app_id, args.version)
-        whats_new = args.whats_new.strip() or DEFAULT_WHATS_NEW
-        client.update_whats_new(version_id, whats_new)
+        client.update_whats_new(version_id, args.whats_new)
         write_gh_output({"version_id": version_id})
 
     elif args.command == "submit":
