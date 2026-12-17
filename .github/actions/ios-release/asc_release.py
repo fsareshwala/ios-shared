@@ -406,16 +406,21 @@ class ASCClient:
         poll_interval: int = 30,
     ) -> tuple[str, str]:
         deadline = time.time() + timeout_seconds
+        start_monotonic = time.monotonic()
         # Allow 2 minutes of clock skew before started_after.
         min_uploaded = started_after - dt.timedelta(minutes=2)
         print(
             f"Waiting for Xcode Cloud build for version {version_string} "
-            f"(uploaded >= {min_uploaded.isoformat()}, timeout={timeout_seconds // 60}m)..."
+            f"(uploaded >= {min_uploaded.isoformat()}, timeout={timeout_seconds // 60}m)...",
+            flush=True,
         )
 
         attempt = 0
         while time.time() < deadline:
             attempt += 1
+            elapsed = int(time.monotonic() - start_monotonic)
+            mins, secs = divmod(elapsed, 60)
+            poll_tag = f"[poll #{attempt}, {mins}m{secs:02d}s]"
             try:
                 resp = self.request(
                     "GET",
@@ -430,12 +435,18 @@ class ASCClient:
                 )
             except ASCError as exc:
                 if exc.status >= 500 or exc.status == 429:
-                    print(f"[poll #{attempt}] Transient HTTP {exc.status}; retrying in {poll_interval}s...")
+                    print(
+                        f"{poll_tag} Transient HTTP {exc.status}; retrying in {poll_interval}s...",
+                        flush=True,
+                    )
                     time.sleep(poll_interval)
                     continue
                 raise
             except urllib.error.URLError as exc:
-                print(f"[poll #{attempt}] Transient network error ({exc.reason}); retrying in {poll_interval}s...")
+                print(
+                    f"{poll_tag} Transient network error ({exc.reason}); retrying in {poll_interval}s...",
+                    flush=True,
+                )
                 time.sleep(poll_interval)
                 continue
 
@@ -456,12 +467,13 @@ class ASCClient:
                 build_number = build["attributes"].get("version", "?")
                 state = build["attributes"].get("processingState", "UNKNOWN")
                 print(
-                    f"[poll #{attempt}] Found build {version_string} ({build_number}) "
-                    f"id={build_id} processingState={state}"
+                    f"{poll_tag} Found build {version_string} ({build_number}) "
+                    f"id={build_id} processingState={state}",
+                    flush=True,
                 )
                 if state == "VALID":
                     if build["attributes"].get("usesNonExemptEncryption") is None:
-                        print("Setting usesNonExemptEncryption=false on build...")
+                        print("Setting usesNonExemptEncryption=false on build...", flush=True)
                         self.request(
                             "PATCH",
                             f"/v1/builds/{build_id}",
@@ -480,7 +492,10 @@ class ASCClient:
                         f"processing (state={state})."
                     )
             else:
-                print(f"[poll #{attempt}] No processed build yet for version {version_string}...")
+                print(
+                    f"{poll_tag} No processed build yet for version {version_string}...",
+                    flush=True,
+                )
 
             time.sleep(poll_interval)
 
@@ -630,6 +645,11 @@ def make_client() -> ASCClient:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(line_buffering=True)
+
     parser = argparse.ArgumentParser(description="App Store Connect release automation")
     sub = parser.add_subparsers(dest="command", required=True)
 

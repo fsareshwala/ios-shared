@@ -97,6 +97,7 @@ runs:
       id: version
       shell: bash
       env:
+        PYTHONUNBUFFERED: "1"
         ACTION_PATH: ${{ github.action_path }}
         PROJECT_FILE: ${{ inputs.project_file }}
         TARGETS: ${{ inputs.targets }}
@@ -105,6 +106,8 @@ runs:
         CUSTOM_VERSION: ${{ inputs.custom_version }}
         DRY_RUN: ${{ inputs.dry_run }}
       run: |
+        echo "::group::Compute and apply version bump"
+        trap 'echo "::endgroup::"' EXIT
         ARGS=(
           --project-file "${PROJECT_FILE}"
           --targets "${TARGETS}"
@@ -115,18 +118,22 @@ runs:
         if [ "${DRY_RUN}" = "true" ]; then
           ARGS+=(--dry-run)
         fi
-        python3 "${ACTION_PATH}/asc_release.py" bump "${ARGS[@]}"
+        python3 -u "${ACTION_PATH}/asc_release.py" bump "${ARGS[@]}"
 
     - name: Install App Store Connect API dependencies
       if: inputs.dry_run != 'true'
       shell: bash
-      run: python3 -m pip install --quiet PyJWT cryptography
+      run: |
+        echo "::group::Install App Store Connect API dependencies"
+        trap 'echo "::endgroup::"' EXIT
+        python3 -m pip install --quiet PyJWT cryptography
 
     - name: Preflight App Store Connect credentials
       if: inputs.dry_run != 'true'
       id: asc_preflight
       shell: bash
       env:
+        PYTHONUNBUFFERED: "1"
         ACTION_PATH: ${{ github.action_path }}
         APP_BUNDLE_ID: ${{ inputs.app_bundle_id }}
         ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
@@ -135,12 +142,14 @@ runs:
         IS_RESUBMIT: ${{ steps.version.outputs.is_resubmit }}
         NEW_VERSION: ${{ steps.version.outputs.new_version }}
       run: |
+        echo "::group::Preflight App Store Connect credentials"
+        trap 'echo "::endgroup::"' EXIT
         if [ "${IS_RESUBMIT}" = "true" ]; then
-          python3 "${ACTION_PATH}/asc_release.py" preflight \
+          python3 -u "${ACTION_PATH}/asc_release.py" preflight \
             --bundle-id "${APP_BUNDLE_ID}" \
             --require-editable-version "${NEW_VERSION}"
         else
-          python3 "${ACTION_PATH}/asc_release.py" preflight \
+          python3 -u "${ACTION_PATH}/asc_release.py" preflight \
             --bundle-id "${APP_BUNDLE_ID}"
         fi
 
@@ -159,6 +168,8 @@ runs:
         TAG_EXISTS: ${{ steps.version.outputs.tag_exists }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
+        echo "::group::Commit, tag, and push"
+        trap 'echo "::endgroup::"' EXIT
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -201,6 +212,8 @@ runs:
         NEW_VERSION: ${{ steps.version.outputs.new_version }}
         TAG: ${{ steps.version.outputs.tag }}
       run: |
+        echo "::group::Create GitHub Release"
+        trap 'echo "::endgroup::"' EXIT
         gh release create "${TAG}" \
           --title "iOS v${NEW_VERSION}" \
           --generate-notes
@@ -210,6 +223,7 @@ runs:
       id: asc_prepare
       shell: bash
       env:
+        PYTHONUNBUFFERED: "1"
         ACTION_PATH: ${{ github.action_path }}
         ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
         ASC_KEY_ID: ${{ inputs.asc_key_id }}
@@ -218,7 +232,9 @@ runs:
         NEW_VERSION: ${{ steps.version.outputs.new_version }}
         WHATS_NEW: ${{ inputs.whats_new }}
       run: |
-        python3 "${ACTION_PATH}/asc_release.py" prepare \
+        echo "::group::Create App Store Connect version"
+        trap 'echo "::endgroup::"' EXIT
+        python3 -u "${ACTION_PATH}/asc_release.py" prepare \
           --app-id "${APP_ID}" \
           --version "${NEW_VERSION}" \
           --whats-new "${WHATS_NEW}"
@@ -228,6 +244,7 @@ runs:
       id: asc_submit
       shell: bash
       env:
+        PYTHONUNBUFFERED: "1"
         ACTION_PATH: ${{ github.action_path }}
         ASC_ISSUER_ID: ${{ inputs.asc_issuer_id }}
         ASC_KEY_ID: ${{ inputs.asc_key_id }}
@@ -238,7 +255,10 @@ runs:
         STARTED_AT: ${{ steps.asc_preflight.outputs.started_at }}
         TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
       run: |
-        python3 "${ACTION_PATH}/asc_release.py" submit \
+        # Keep polling output outside ::group:: so GitHub Actions streams live
+        # progress lines visibly without collapsing them behind a folded header.
+        echo "==> Wait for Xcode Cloud build and submit for App Review"
+        python3 -u "${ACTION_PATH}/asc_release.py" submit \
           --app-id "${APP_ID}" \
           --version-id "${VERSION_ID}" \
           --version "${NEW_VERSION}" \
