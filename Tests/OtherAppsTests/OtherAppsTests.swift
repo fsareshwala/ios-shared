@@ -8,7 +8,7 @@ import UIKit
 @Suite("OtherApps Catalog and View")
 struct OtherAppsTests {
   @Test("Catalog entries have unique identifiers, bundle IDs, clean copy, and bundled icons")
-  func catalogMetadataAndIconsAreValid() {
+  func catalogMetadataAndIconsAreValid() throws {
     let apps = DeveloperAppsCatalog.all
     #expect(apps.count == 3)
 
@@ -26,12 +26,17 @@ struct OtherAppsTests {
       #expect(!app.description.contains("&"))
       #expect(!app.description.localizedCaseInsensitiveContains("outing"))
       #expect(app.iconUIImage != nil, "Missing bundled icon asset: \(app.iconName)")
+      #expect(app.isPublished)
 
-      if let url = app.appStoreURL {
-        #expect(url.scheme == "https")
-        #expect(url.host == "apps.apple.com")
-      }
+      let url = try #require(app.appStoreURL)
+      #expect(url.scheme == "https")
+      #expect(url.host == "apps.apple.com")
     }
+
+    #expect(
+      DeveloperAppInfo.montage.appStoreURL?.absoluteString
+        == "https://apps.apple.com/app/montage-merge-join-videos/id6837926533"
+    )
   }
 
   @Test("otherApps excludes the host app and unpublished placeholders by default")
@@ -44,18 +49,37 @@ struct OtherAppsTests {
     let forCleanDial = DeveloperAppsCatalog.otherApps(
       excluding: DeveloperAppInfo.cleanDial.bundleIdentifier
     )
-    #expect(forCleanDial == [.forecash])
+    #expect(forCleanDial == [.forecash, .montage])
 
     let forForecash = DeveloperAppsCatalog.otherApps(
       excluding: DeveloperAppInfo.forecash.bundleIdentifier
     )
-    #expect(forForecash == [.cleanDial])
+    #expect(forForecash == [.cleanDial, .montage])
 
-    let forCleanDialIncludingUnreleased = DeveloperAppsCatalog.otherApps(
-      excluding: DeveloperAppInfo.cleanDial.bundleIdentifier,
-      includeUnreleased: true
+    let unreleasedPlaceholder = DeveloperAppInfo(
+      id: "unreleased",
+      bundleIdentifier: "com.example.unreleased",
+      iconName: "montage",
+      appName: "Unreleased",
+      description: "Placeholder app entry without an App Store link yet.",
+      appStoreURL: nil
     )
-    #expect(forCleanDialIncludingUnreleased == [.forecash, .montage])
+    #expect(!unreleasedPlaceholder.isPublished)
+
+    let catalogWithUnreleased = DeveloperAppsCatalog.all + [unreleasedPlaceholder]
+    #expect(
+      DeveloperAppsCatalog.filter(
+        catalogWithUnreleased,
+        excluding: DeveloperAppInfo.cleanDial.bundleIdentifier
+      ) == [.forecash, .montage]
+    )
+    #expect(
+      DeveloperAppsCatalog.filter(
+        catalogWithUnreleased,
+        excluding: DeveloperAppInfo.cleanDial.bundleIdentifier,
+        includeUnreleased: true
+      ) == [.forecash, .montage, unreleasedPlaceholder]
+    )
   }
 
   @Test("OtherAppsView hosts cleanly in UIHostingController")

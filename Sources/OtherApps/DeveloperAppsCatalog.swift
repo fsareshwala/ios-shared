@@ -21,7 +21,6 @@ extension DeveloperAppInfo {
     appStoreURL: URL(string: "https://apps.apple.com/us/app/clean-dial/id6745625133")
   )
 
-  // TODO: Set Montage's App Store URL once App Review approves it.
   public static let montage = DeveloperAppInfo(
     id: "montage",
     bundleIdentifier: "com.sareshwala.faraaz.montage",
@@ -29,7 +28,7 @@ extension DeveloperAppInfo {
     appName: "Montage",
     description:
       "Combine multiple video clips into a single seamless video, directly from the iOS Photos Share Sheet.",
-    appStoreURL: nil
+    appStoreURL: URL(string: "https://apps.apple.com/app/montage-merge-join-videos/id6837926533")
   )
 }
 
@@ -48,7 +47,19 @@ public enum DeveloperAppsCatalog {
     excluding bundleIdentifier: String? = Bundle.main.bundleIdentifier,
     includeUnreleased: Bool = false
   ) -> [DeveloperAppInfo] {
-    all.filter { app in
+    filter(
+      all,
+      excluding: bundleIdentifier,
+      includeUnreleased: includeUnreleased
+    )
+  }
+
+  static func filter(
+    _ apps: [DeveloperAppInfo],
+    excluding bundleIdentifier: String?,
+    includeUnreleased: Bool = false
+  ) -> [DeveloperAppInfo] {
+    apps.filter { app in
       if let bundleIdentifier, app.bundleIdentifier == bundleIdentifier {
         return false
       }
