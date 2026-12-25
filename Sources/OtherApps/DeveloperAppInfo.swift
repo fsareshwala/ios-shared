@@ -20,6 +20,30 @@ public struct DeveloperAppInfo: Identifiable, Equatable, Hashable, Sendable {
     }
   }
 
+  /// App Store deep link opening the "Write a Review" sheet for this app.
+  public var writeReviewURL: URL? {
+    guard let appStoreURL else {
+      return nil
+    }
+
+    guard var components = URLComponents(url: appStoreURL, resolvingAgainstBaseURL: false) else {
+      return nil
+    }
+
+    var queryItems = components.queryItems ?? []
+    let writeReviewItem = URLQueryItem(name: "action", value: "write-review")
+    if let existingIndex = queryItems.firstIndex(where: { item in
+      return item.name == "action"
+    }) {
+      queryItems[existingIndex] = writeReviewItem
+    } else {
+      queryItems.append(writeReviewItem)
+    }
+
+    components.queryItems = queryItems
+    return components.url
+  }
+
   public init(
     id: String,
     bundleIdentifier: String,

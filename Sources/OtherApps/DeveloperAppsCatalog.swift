@@ -41,6 +41,19 @@ public enum DeveloperAppsCatalog {
     .montage,
   ]
 
+  /// Returns the catalog entry matching `bundleIdentifier`, defaulting to the running host app.
+  public static func app(
+    forBundleIdentifier bundleIdentifier: String? = Bundle.main.bundleIdentifier
+  ) -> DeveloperAppInfo? {
+    guard let bundleIdentifier else {
+      return nil
+    }
+
+    return all.first { app in
+      return app.bundleIdentifier == bundleIdentifier
+    }
+  }
+
   /// Returns other apps published by the developer, automatically excluding the running host app
   /// (matched by `bundleIdentifier`) and unpublished placeholder entries by default.
   public static func otherApps(

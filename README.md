@@ -4,6 +4,50 @@ Shared Swift Package libraries and GitHub Actions automation used across various
 
 ## Libraries
 
+### `AppRating`
+
+Provides a shared SwiftUI inline App Store rating prompt card (`RatingPromptCardView`) and a
+`UserDefaults`-backed milestone and dismissal tracker (`RatingPromptStore`) without any bundled
+image assets so App Extensions with tight memory ceilings can link it cleanly.
+
+- **Minimum iOS version:** iOS 15.0+
+- **Zero third-party dependencies:** Built purely on SwiftUI, UIKit, and Foundation.
+- **No bundled image assets:** Safe to link from App Extensions (e.g., Share Extensions).
+- **Flexible persistence & migration:** Supports `.standard` or App Group `UserDefaults` suites,
+  configurable `minimumEventCount`, custom storage keys, optional legacy boolean key migration,
+  and external eligibility predicates.
+
+#### Usage
+
+```swift
+import AppRating
+import OtherApps
+import SwiftUI
+
+let store = RatingPromptStore(
+  userDefaults: .standard,
+  minimumEventCount: 1,
+  eventCountKey: "myapp.rating.completedEventCount",
+  dismissedKey: "myapp.rating.isDismissed"
+)
+
+if store.isEligible {
+  RatingPromptCardView(
+    title: "Enjoying the app?",
+    message: "If this app saved you time, a quick App Store rating helps others discover it.",
+    onRate: {
+      store.markDismissed()
+      if let reviewURL = DeveloperAppsCatalog.app()?.writeReviewURL {
+        openURL(reviewURL)
+      }
+    },
+    onDismiss: {
+      store.markDismissed()
+    }
+  )
+}
+```
+
 ### `OtherApps`
 
 Provides a single source of truth and SwiftUI section rows with bundled app icons to cross promote
@@ -12,6 +56,9 @@ other apps from the developer without duplicating metadata or icon assets across
 - **Minimum iOS version:** iOS 15.0+
 - **Zero network requests:** All metadata and icons are bundled offline inside the Swift Package.
 - **Automatic self-exclusion:** Excludes the running host app via `Bundle.main.bundleIdentifier`.
+- **Self lookup & review links:** Look up the running host app with
+  `DeveloperAppsCatalog.app(forBundleIdentifier:)` and derive its `?action=write-review` link via
+  `DeveloperAppInfo.writeReviewURL`.
 - **Unreleased placeholder guard:** Entries with `appStoreURL == nil` are hidden until their App
   Store URL is added.
 

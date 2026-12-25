@@ -9,6 +9,10 @@ let package = Package(
   ],
   products: [
     .library(
+      name: "AppRating",
+      targets: ["AppRating"]
+    ),
+    .library(
       name: "OtherApps",
       targets: ["OtherApps"]
     ),
@@ -19,6 +23,9 @@ let package = Package(
   ],
   targets: [
     .target(
+      name: "AppRating"
+    ),
+    .target(
       name: "OtherApps",
       resources: [
         .process("Resources"),
@@ -26,6 +33,10 @@ let package = Package(
     ),
     .target(
       name: "UICompatibility"
+    ),
+    .testTarget(
+      name: "AppRatingTests",
+      dependencies: ["AppRating"]
     ),
     .testTarget(
       name: "OtherAppsTests",
