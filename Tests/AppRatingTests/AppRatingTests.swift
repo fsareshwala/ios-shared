@@ -261,17 +261,25 @@ struct AppRatingTests {
     let defaultSize = defaultController.sizeThatFits(in: CGSize(width: 390, height: 300))
     #expect(defaultSize.width > 0)
     #expect(defaultSize.height > 0)
+    #expect(defaultCard.cornerRadius == RatingPromptCardView.defaultCornerRadius)
+    if #available(iOS 26, *) {
+      #expect(defaultCard.cornerRadius == 26)
+    } else {
+      #expect(defaultCard.cornerRadius == 16)
+    }
 
     let customCard = RatingPromptCardView(
       title: "Enjoying Montage?",
       message: "Leave a quick rating if merging clips saved you time.",
       rateButtonTitle: "Write a Review",
       dismissButtonTitle: "Maybe Later",
+      cornerRadius: 20,
       onRate: {},
       onDismiss: {}
     )
     #expect(customCard.rateButtonTitle == "Write a Review")
     #expect(customCard.dismissButtonTitle == "Maybe Later")
+    #expect(customCard.cornerRadius == 20)
 
     let customController = UIHostingController(rootView: customCard)
     customController.loadViewIfNeeded()

@@ -3,10 +3,21 @@ import UIKit
 
 /// Inline card encouraging satisfied users to leave an App Store rating.
 public struct RatingPromptCardView: View {
+  /// Default continuous corner radius matching `.insetGrouped` `List` / `Form` section cards
+  /// (`26pt` on iOS 26+, `16pt` on iOS 15–25) so the border renders cleanly around all corners.
+  public static var defaultCornerRadius: CGFloat {
+    if #available(iOS 26, *) {
+      return 26
+    } else {
+      return 16
+    }
+  }
+
   public let title: String
   public let message: String
   public let rateButtonTitle: String
   public let dismissButtonTitle: String
+  public let cornerRadius: CGFloat
   public let onRate: () -> Void
   public let onDismiss: () -> Void
 
@@ -15,6 +26,7 @@ public struct RatingPromptCardView: View {
     message: String,
     rateButtonTitle: String = "Rate on App Store",
     dismissButtonTitle: String = "Not Now",
+    cornerRadius: CGFloat? = nil,
     onRate: @escaping () -> Void,
     onDismiss: @escaping () -> Void
   ) {
@@ -22,11 +34,14 @@ public struct RatingPromptCardView: View {
     self.message = message
     self.rateButtonTitle = rateButtonTitle
     self.dismissButtonTitle = dismissButtonTitle
+    self.cornerRadius = cornerRadius ?? Self.defaultCornerRadius
     self.onRate = onRate
     self.onDismiss = onDismiss
   }
 
   public var body: some View {
+    let cardShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .top, spacing: 12) {
         Image(systemName: "star.fill")
@@ -94,10 +109,10 @@ public struct RatingPromptCardView: View {
     .padding(14)
     .background(
       Color(uiColor: .secondarySystemGroupedBackground),
-      in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+      in: cardShape
     )
     .overlay {
-      RoundedRectangle(cornerRadius: 16, style: .continuous)
+      cardShape
         .strokeBorder(Color.orange.opacity(0.28), lineWidth: 1)
     }
   }
